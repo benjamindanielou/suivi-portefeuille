@@ -1,0 +1,10 @@
+ligne,valeur_eur,volatilite_cible,beta_marche
+ETF Actions Monde,38000,0.14,1.00
+ETF Actions Europe,14000,0.16,0.95
+Action Tech A,9000,0.35,1.40
+Action Banque B,7500,0.24,1.10
+Action Luxe C,6500,0.28,1.15
+Action Energie D,5000,0.26,0.70
+Obligations Etat,11000,0.06,0.10
+Or,5000,0.15,0.05
+Crypto E,4000,0.60,1.50
