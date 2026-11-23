@@ -25,18 +25,25 @@ pip install -r requirements.txt
 $env:PYTHONPATH = "src"
 python -m suivi.rapport                                       # démo, rendements simulés
 python -m suivi.rapport --prix data\prix_demo.csv             # démo, à partir d'un fichier de prix
-python -m suivi.rapport --csv perso\lignes.csv --prix perso\prix.csv   # TON portefeuille, vrais prix
+python -m suivi.rapport --excel perso\portefeuille.xlsx      # TON portefeuille : un seul classeur Excel
+python -m suivi.rapport --csv perso\lignes.csv --prix perso\prix.csv   # ou deux fichiers CSV
 python -m pytest                                              # les tests
 ```
 
 ### Utiliser son propre portefeuille
 
-Range tes fichiers dans un dossier `perso/` : le `.gitignore` l'exclut, ils ne partiront jamais sur GitHub.
+Range tes fichiers dans un dossier `perso/` : le `.gitignore` l'exclut (y compris tous les `.xlsx`),
+ils ne partiront jamais sur GitHub.
 
-1. **Les lignes** (`perso/lignes.csv`) : `ligne, valeur_eur`, une ligne par position, avec sa valeur actuelle en euros.
-2. **Les prix** (`perso/prix.csv`) : une colonne `date`, puis une colonne par ligne, **avec exactement le même nom**
-   que dans `lignes.csv`. Un prix de clôture par jour de bourse, idéalement sur un an (252 jours) ; minimum 30 jours.
-   Exemple : [`data/prix_demo.csv`](data/prix_demo.csv).
+**Méthode la plus simple : un classeur Excel** `perso/portefeuille.xlsx` avec deux feuilles.
+
+- Feuille **`lignes`** : deux colonnes, `ligne` et `valeur_eur`, une ligne par position (valeur actuelle en euros).
+- Feuille **`prix`** : une colonne `date`, puis une colonne par ligne, **avec exactement le même nom**
+  que dans la feuille `lignes`. Un prix de clôture par jour de bourse, idéalement sur un an (252 jours) ; minimum 30 jours.
+  Exemple : [`data/prix_demo.csv`](data/prix_demo.csv).
+
+Si les feuilles ne portent pas ces noms, la première feuille du classeur est utilisée.
+Les mêmes tableaux en **CSV** (`--csv` pour les lignes, `--prix` pour les prix) fonctionnent aussi.
 
 ```
 date,ETF Actions Monde,Action Tech A
@@ -44,7 +51,8 @@ date,ETF Actions Monde,Action Tech A
 2025-01-03,98.55,149.90
 ```
 
-Un export Excel « à la française » (séparateur `;`, virgule décimale, dates `02/01/2025`) est accepté tel quel.
+Les prix doivent être des **nombres** dans Excel (pas du texte). Pour un export CSV « à la française »
+(séparateur `;`, virgule décimale, dates `02/01/2025`), c'est accepté tel quel.
 Si une place est fermée un jour (férié), laisse la case vide : le dernier prix connu est repris.
 Les prix peuvent être dans des devises différentes : seuls les rendements comptent (le risque de change n'est alors pas mesuré).
 
@@ -110,7 +118,7 @@ comme les vrais marchés : c'est la limite connue de la VaR normale.
 ```
 src/suivi/statistiques.py   formules (fonctions pures)
 src/suivi/synthetique.py    rendements fictifs reproductibles
-src/suivi/historique.py     lecture des prix historiques → rendements
+src/suivi/historique.py     lecture des fichiers (Excel/CSV) et des prix → rendements
 src/suivi/rapport.py        rapport en ligne de commande
 data/portefeuille_demo.csv  portefeuille inventé
 data/prix_demo.csv          prix inventés (format d'exemple)

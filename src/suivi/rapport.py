@@ -4,6 +4,8 @@
     python -m suivi.rapport --csv mon_fichier.csv   # tes lignes, rendements simulés (colonnes : ligne, valeur_eur, volatilite_cible, beta_marche)
     python -m suivi.rapport --csv mon_fichier.csv --prix mes_prix.csv
                                                     # tes lignes avec leurs VRAIS prix historiques (colonnes : ligne, valeur_eur)
+    python -m suivi.rapport --excel perso/portefeuille.xlsx
+                                                    # un seul classeur Excel : feuille « lignes » + feuille « prix »
 """
 from __future__ import annotations
 
@@ -14,15 +16,14 @@ from pathlib import Path
 import pandas as pd
 
 from . import statistiques as st
-from .historique import lire_prix, rendements_depuis_prix, verifier_correspondance
+from .historique import lire_lignes, lire_prix, rendements_depuis_prix, verifier_correspondance
 from .synthetique import rendements_fictifs
 
 DEMO = Path(__file__).resolve().parents[2] / "data" / "portefeuille_demo.csv"
 
 
 def analyser(csv: Path, graine: int = 42, prix: Path | None = None) -> dict:
-    df = pd.read_csv(csv).set_index("ligne")
-    df.index = df.index.str.strip()
+    df = lire_lignes(csv)
     if prix is None:
         r = rendements_fictifs(df["volatilite_cible"], df["beta_marche"], graine=graine)
     else:
@@ -84,11 +85,13 @@ def afficher(a: dict) -> None:
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--csv", type=Path, default=DEMO, help="fichier des lignes du portefeuille")
-    p.add_argument("--prix", type=Path, help="fichier des prix historiques (une colonne par ligne)")
+    p.add_argument("--prix", type=Path, help="fichier des prix historiques (une colonne par ligne), CSV ou .xlsx")
+    p.add_argument("--excel", type=Path, help="classeur .xlsx unique avec une feuille « lignes » et une feuille « prix »")
     p.add_argument("--graine", type=int, default=42, help="graine du tirage aléatoire (rendements simulés)")
     args = p.parse_args()
+    csv, prix = (args.excel, args.excel) if args.excel else (args.csv, args.prix)
     try:
-        afficher(analyser(args.csv, args.graine, args.prix))
+        afficher(analyser(csv, args.graine, prix))
     except (ValueError, FileNotFoundError, KeyError) as e:
         print(f"Erreur : {e}", file=sys.stderr)
         return 1

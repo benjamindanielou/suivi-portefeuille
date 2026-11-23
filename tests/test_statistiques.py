@@ -86,7 +86,7 @@ def test_rendements_fictifs_reproductibles_et_volatilite_proche():
 # --------------------------------------------------------------------------- prix historiques
 from pathlib import Path  # noqa: E402
 
-from suivi.historique import lire_prix, rendements_depuis_prix, verifier_correspondance  # noqa: E402
+from suivi.historique import lire_lignes, lire_prix, rendements_depuis_prix, verifier_correspondance  # noqa: E402
 from suivi.rapport import analyser  # noqa: E402
 
 DATA = Path(__file__).resolve().parents[1] / "data"
@@ -128,6 +128,41 @@ def test_lire_prix_format_excel_francais(tmp_path):
 def test_ligne_sans_prix_est_signalee():
     with pytest.raises(ValueError, match="Pas de prix pour : c"):
         verifier_correspondance(pd.Index(["a", "c"]), _prix())
+
+
+def _classeur(chemin, nom_feuille_prix="Prix", avec_colonne_vide=False):
+    prix = pd.read_csv(DATA / "prix_demo.csv")
+    lignes = pd.read_csv(DATA / "portefeuille_demo.csv")[["ligne", "valeur_eur"]]
+    if avec_colonne_vide:
+        prix[""] = np.nan                       # Excel laisse parfois une colonne vide à droite
+    with pd.ExcelWriter(chemin) as w:
+        lignes.to_excel(w, sheet_name="Lignes", index=False)
+        prix.to_excel(w, sheet_name=nom_feuille_prix, index=False)
+
+
+def test_classeur_excel_donne_le_meme_resultat_que_les_csv(tmp_path):
+    x = tmp_path / "portefeuille.xlsx"
+    _classeur(x, avec_colonne_vide=True)
+    depuis_excel = analyser(x, prix=x)
+    depuis_csv = analyser(DATA / "portefeuille_demo.csv", prix=DATA / "prix_demo.csv")
+    assert depuis_excel["jours"] == depuis_csv["jours"] == 252
+    assert depuis_excel["sigma"] == pytest.approx(depuis_csv["sigma"])
+    assert depuis_excel["var95"] == pytest.approx(depuis_csv["var95"])
+
+
+def test_excel_utilise_la_premiere_feuille_si_pas_de_feuille_prix(tmp_path):
+    x = tmp_path / "p.xlsx"
+    prix = pd.read_csv(DATA / "prix_demo.csv")
+    with pd.ExcelWriter(x) as w:
+        prix.to_excel(w, sheet_name="Cours", index=False)
+    assert lire_prix(x).shape == (253, 9)
+
+
+def test_lignes_sans_colonne_valeur_eur(tmp_path):
+    f = tmp_path / "l.csv"
+    f.write_text("ligne,montant\na,100\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="valeur_eur"):
+        lire_lignes(f)
 
 
 def test_rapport_avec_prix_de_demo():
