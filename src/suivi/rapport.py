@@ -1,24 +1,34 @@
 """Rapport de risque en ligne de commande.
 
     python -m suivi.rapport                         # portefeuille fictif de démonstration, rendements simulés
-    python -m suivi.rapport --csv mon_fichier.csv   # tes propres lignes (colonnes : ligne, valeur_eur, volatilite_cible, beta_marche)
+    python -m suivi.rapport --csv mon_fichier.csv   # tes lignes, rendements simulés (colonnes : ligne, valeur_eur, volatilite_cible, beta_marche)
+    python -m suivi.rapport --csv mon_fichier.csv --prix mes_prix.csv
+                                                    # tes lignes avec leurs VRAIS prix historiques (colonnes : ligne, valeur_eur)
 """
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
 
 import pandas as pd
 
 from . import statistiques as st
+from .historique import lire_prix, rendements_depuis_prix, verifier_correspondance
 from .synthetique import rendements_fictifs
 
 DEMO = Path(__file__).resolve().parents[2] / "data" / "portefeuille_demo.csv"
 
 
-def analyser(csv: Path, graine: int = 42) -> dict:
+def analyser(csv: Path, graine: int = 42, prix: Path | None = None) -> dict:
     df = pd.read_csv(csv).set_index("ligne")
-    r = rendements_fictifs(df["volatilite_cible"], df["beta_marche"], graine=graine)
+    df.index = df.index.str.strip()
+    if prix is None:
+        r = rendements_fictifs(df["volatilite_cible"], df["beta_marche"], graine=graine)
+    else:
+        tableau = lire_prix(prix)
+        verifier_correspondance(df.index, tableau)
+        r = rendements_depuis_prix(tableau[list(df.index)])
     valeurs = df["valeur_eur"]
     w = st.poids(valeurs)
     V = float(valeurs.sum())
@@ -42,11 +52,14 @@ def analyser(csv: Path, graine: int = 42) -> dict:
         "pire_jour": float(pnl.min()),
         "backtest95": st.backtest(pnl, var95, 0.95), "backtest99": st.backtest(pnl, var99, 0.99),
         "jours": len(r),
+        "debut": r.index.min(), "fin": r.index.max(), "simule": prix is None,
     }
 
 
 def afficher(a: dict) -> None:
     print(f"Portefeuille : {a['valeur']:,.0f} € sur {len(a['vols'])} lignes ({a['jours']} jours de rendements)".replace(",", " "))
+    source = "SIMULÉS" if a["simule"] else "historiques"
+    print(f"Rendements {source} du {a['debut']:%d/%m/%Y} au {a['fin']:%d/%m/%Y}")
     print("\nVolatilité annuelle par ligne :")
     for nom, v in a["vols"].items():
         print(f"  {nom:<22} poids {a['poids'][nom]:6.1%}   volatilité {v:6.1%}")
@@ -61,15 +74,24 @@ def afficher(a: dict) -> None:
     print(f"  VaR 1 j 95 % historique : {a['var95_hist']:,.0f} €    pire jour : {a['pire_jour']:,.0f} €".replace(",", " "))
     for nom, b in (("95 %", a["backtest95"]), ("99 %", a["backtest99"])):
         print(f"  jours au-delà de la VaR {nom} : {b['depassements']} observés / {b['attendus']:.0f} attendus sur {b['jours']} jours")
-    print("\nAttention : rendements SIMULÉS (démonstration). Ce n'est ni un conseil en investissement ni une prévision.")
+    if a["simule"]:
+        print("\nAttention : rendements SIMULÉS (démonstration). Ce n'est ni un conseil en investissement ni une prévision.")
+    else:
+        print("\nMesures calculées sur le passé, avec la composition actuelle. Le passé ne garantit pas l'avenir ;"
+              " ce n'est ni un conseil en investissement ni une prévision.")
 
 
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--csv", type=Path, default=DEMO, help="fichier des lignes du portefeuille")
-    p.add_argument("--graine", type=int, default=42, help="graine du tirage aléatoire")
+    p.add_argument("--prix", type=Path, help="fichier des prix historiques (une colonne par ligne)")
+    p.add_argument("--graine", type=int, default=42, help="graine du tirage aléatoire (rendements simulés)")
     args = p.parse_args()
-    afficher(analyser(args.csv, args.graine))
+    try:
+        afficher(analyser(args.csv, args.graine, args.prix))
+    except (ValueError, FileNotFoundError, KeyError) as e:
+        print(f"Erreur : {e}", file=sys.stderr)
+        return 1
     return 0
 
 

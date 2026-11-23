@@ -5,6 +5,7 @@
 *.html
 sorties/
 cache/
+perso/
 .env
 *.key
 

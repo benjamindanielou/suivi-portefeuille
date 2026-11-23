@@ -6,8 +6,8 @@ volatilité, ratio de Sharpe, diversification, VaR et Expected Shortfall, avec u
 Projet d'apprentissage : chaque formule est écrite en clair dans [`src/suivi/statistiques.py`](src/suivi/statistiques.py)
 et vérifiée par des tests ([`tests/`](tests/)).
 
-> **Les données de ce dépôt sont fictives** : le portefeuille de démonstration est inventé et les rendements sont
-> *simulés*. Rien ici n'est un conseil en investissement ni une prévision.
+> **Les données de ce dépôt sont fictives** : le portefeuille de démonstration et le fichier de prix `prix_demo.csv`
+> sont inventés (simulés). Rien ici n'est un conseil en investissement ni une prévision.
 
 ## Installation
 
@@ -23,12 +23,33 @@ pip install -r requirements.txt
 
 ```powershell
 $env:PYTHONPATH = "src"
-python -m suivi.rapport                          # portefeuille de démonstration
-python -m suivi.rapport --csv mon_fichier.csv    # tes propres lignes
-python -m pytest                                 # les tests
+python -m suivi.rapport                                       # démo, rendements simulés
+python -m suivi.rapport --prix data\prix_demo.csv             # démo, à partir d'un fichier de prix
+python -m suivi.rapport --csv perso\lignes.csv --prix perso\prix.csv   # TON portefeuille, vrais prix
+python -m pytest                                              # les tests
 ```
 
-Format du CSV : `ligne, valeur_eur, volatilite_cible, beta_marche` (voir [`data/portefeuille_demo.csv`](data/portefeuille_demo.csv)).
+### Utiliser son propre portefeuille
+
+Range tes fichiers dans un dossier `perso/` : le `.gitignore` l'exclut, ils ne partiront jamais sur GitHub.
+
+1. **Les lignes** (`perso/lignes.csv`) : `ligne, valeur_eur`, une ligne par position, avec sa valeur actuelle en euros.
+2. **Les prix** (`perso/prix.csv`) : une colonne `date`, puis une colonne par ligne, **avec exactement le même nom**
+   que dans `lignes.csv`. Un prix de clôture par jour de bourse, idéalement sur un an (252 jours) ; minimum 30 jours.
+   Exemple : [`data/prix_demo.csv`](data/prix_demo.csv).
+
+```
+date,ETF Actions Monde,Action Tech A
+2025-01-02,98.10,152.40
+2025-01-03,98.55,149.90
+```
+
+Un export Excel « à la française » (séparateur `;`, virgule décimale, dates `02/01/2025`) est accepté tel quel.
+Si une place est fermée un jour (férié), laisse la case vide : le dernier prix connu est repris.
+Les prix peuvent être dans des devises différentes : seuls les rendements comptent (le risque de change n'est alors pas mesuré).
+
+Sans `--prix`, le programme simule les rendements à partir des colonnes `volatilite_cible` et `beta_marche`
+(voir [`data/portefeuille_demo.csv`](data/portefeuille_demo.csv)) : utile pour tester, pas pour mesurer un vrai risque.
 
 ## Résultat sur le portefeuille fictif (100 000 €, 9 lignes, graine 42)
 
@@ -64,6 +85,7 @@ comme les vrais marchés : c'est la limite connue de la VaR normale.
 | VaR 1 jour | z × V × σₚ / √252 (z = 1,645 à 95 %, 2,326 à 99 %) | `var_parametrique` |
 | VaR 10 jours | VaR 1 jour × √10 | `var_parametrique(jours=10)` |
 | Expected Shortfall | σ₁ⱼ(€) × φ(z) / (1 − confiance) | `expected_shortfall_parametrique` |
+| Rendement quotidien | prix du jour / prix de la veille − 1 | `historique.rendements_depuis_prix` |
 | VaR historique | quantile des vrais gains/pertes quotidiens | `var_historique` |
 | Backtest | nombre de jours où la perte dépasse la VaR, comparé au nombre attendu | `backtest` |
 
@@ -80,14 +102,19 @@ comme les vrais marchés : c'est la limite connue de la VaR normale.
 - Les poids actuels sont appliqués au passé : on mesure le risque de la composition *actuelle*, pas la performance passée.
 - Un an sans krach ne prouve pas que le portefeuille résisterait à un krach : en crise, les corrélations montent.
 - Les rendements de la démo sont simulés ; le Sharpe affiché n'a donc aucune signification économique.
+- Avec de vrais prix, le Sharpe d'une seule année dépend surtout de cette année-là : à lire avec prudence.
+- Les dividendes ne sont comptés que si les prix fournis sont ajustés (« cours ajustés »).
 
 ## Structure
 
 ```
 src/suivi/statistiques.py   formules (fonctions pures)
 src/suivi/synthetique.py    rendements fictifs reproductibles
+src/suivi/historique.py     lecture des prix historiques → rendements
 src/suivi/rapport.py        rapport en ligne de commande
 data/portefeuille_demo.csv  portefeuille inventé
+data/prix_demo.csv          prix inventés (format d'exemple)
+perso/                      tes propres fichiers (ignoré par Git)
 tests/                      tests pytest
 ```
 

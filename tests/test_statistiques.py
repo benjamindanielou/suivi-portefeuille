@@ -81,3 +81,56 @@ def test_rendements_fictifs_reproductibles_et_volatilite_proche():
     pd.testing.assert_frame_equal(r1, r2)
     mesures = r1.apply(st.volatilite_annuelle)
     assert mesures["b"] == pytest.approx(0.30, rel=0.1)
+
+
+# --------------------------------------------------------------------------- prix historiques
+from pathlib import Path  # noqa: E402
+
+from suivi.historique import lire_prix, rendements_depuis_prix, verifier_correspondance  # noqa: E402
+from suivi.rapport import analyser  # noqa: E402
+
+DATA = Path(__file__).resolve().parents[1] / "data"
+
+
+def _prix(n=40):
+    dates = pd.bdate_range("2025-01-01", periods=n)
+    return pd.DataFrame({"a": 100 * 1.01 ** np.arange(n), "b": np.full(n, 50.0)}, index=dates)
+
+
+def test_rendements_depuis_prix_valeurs_exactes():
+    r = rendements_depuis_prix(_prix())
+    assert len(r) == 39
+    assert np.allclose(r["a"], 0.01) and np.allclose(r["b"], 0.0)
+
+
+def test_jour_ferie_reprend_le_dernier_prix():
+    p = _prix(); p.iloc[5, 1] = np.nan
+    r = rendements_depuis_prix(p)
+    assert len(r) == 39 and r["b"].iloc[4] == 0.0
+
+
+def test_prix_invalides_ou_trop_courts():
+    p = _prix(); p.iloc[3, 0] = -1
+    with pytest.raises(ValueError):
+        rendements_depuis_prix(p)
+    with pytest.raises(ValueError, match="au moins"):
+        rendements_depuis_prix(_prix(10))
+
+
+def test_lire_prix_format_excel_francais(tmp_path):
+    f = tmp_path / "prix.csv"
+    f.write_text("Date;a;b\n03/01/2025;101,5;50\n02/01/2025;100;49,5\n", encoding="utf-8-sig")
+    p = lire_prix(f)
+    assert list(p.index) == list(pd.to_datetime(["2025-01-02", "2025-01-03"]))
+    assert p.loc["2025-01-03", "a"] == 101.5 and p.loc["2025-01-02", "b"] == 49.5
+
+
+def test_ligne_sans_prix_est_signalee():
+    with pytest.raises(ValueError, match="Pas de prix pour : c"):
+        verifier_correspondance(pd.Index(["a", "c"]), _prix())
+
+
+def test_rapport_avec_prix_de_demo():
+    a = analyser(DATA / "portefeuille_demo.csv", prix=DATA / "prix_demo.csv")
+    assert not a["simule"] and a["jours"] == 252
+    assert a["es95"] > a["var95"] > 0
